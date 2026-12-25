@@ -273,8 +273,24 @@ parseMapInformation(
     VirtualMap python = getBaseMap(binary_maps);
     LOG(INFO) << "python binary first map found: " << python.Path();
 
+    auto find_bss = [&](const std::string& name, const std::vector<VirtualMap>& maps) {
+        auto load_it = load_point_by_module->find(name);
+        uintptr_t load_point = (load_it != load_point_by_module->end()) ? load_it->second : UINTPTR_MAX;
+        std::optional<VirtualMap> module_bss = getBss(maps, load_point);
+        if (!module_bss) {
+            for (const auto& map : maps) {
+                if (map.Path().empty() && map.Flags().find('r') != std::string::npos) {
+                    module_bss = map;
+                    break;
+                }
+            }
+        }
+        return module_bss;
+    };
+
     std::optional<VirtualMap> libpython;
-    const std::vector<VirtualMap>* elf_maps = nullptr;
+    std::optional<VirtualMap> bss;
+    std::optional<VirtualMap> python_bss;
     std::string libpython_name;
 
     std::vector<std::string> libpython_binaries;
@@ -284,7 +300,6 @@ parseMapInformation(
         }
     }
 
-    uintptr_t load_point = 0;
     if (libpython_binaries.size() > 1) {
         throw std::runtime_error(
                 "Unexpectedly found multiple libpython in process: "
@@ -292,16 +307,13 @@ parseMapInformation(
     } else if (libpython_binaries.size() == 1) {
         libpython_name = libpython_binaries[0];
         const auto& libpython_maps = maps_by_library[libpython_name];
-        elf_maps = &libpython_maps;
-        auto load_it = load_point_by_module->find(libpython_name);
-        load_point = (load_it != load_point_by_module->end()) ? load_it->second : UINTPTR_MAX;
         libpython = getBaseMap(libpython_maps);
         LOG(INFO) << libpython_name << " first map found: " << libpython->Path();
+        bss = find_bss(libpython_name, libpython_maps);
+        python_bss = find_bss(binary_name, binary_maps);
     } else {
         LOG(INFO) << "Process does not have a libpython.so, reading from binary";
-        elf_maps = &binary_maps;
-        auto load_it = load_point_by_module->find(binary_name);
-        load_point = (load_it != load_point_by_module->end()) ? load_it->second : UINTPTR_MAX;
+        bss = find_bss(binary_name, binary_maps);
     }
 
     std::optional<VirtualMap> heap;
@@ -311,20 +323,11 @@ parseMapInformation(
         LOG(INFO) << "Heap map found";
     }
 
-    std::optional<VirtualMap> bss = getBss(*elf_maps, load_point);
-    if (!bss) {
-        for (const auto& map : *elf_maps) {
-            if (map.Path().empty() && map.Flags().find('r') != std::string::npos) {
-                bss = map;
-                break;
-            }
-        }
-    }
     if (bss) {
         LOG(INFO) << "bss map found";
     }
 
-    return ProcessMemoryMapInfo{heap, bss, python, libpython};
+    return ProcessMemoryMapInfo{heap, bss, python, libpython, python_bss};
 }
 
 ProcessMemoryMapInfo

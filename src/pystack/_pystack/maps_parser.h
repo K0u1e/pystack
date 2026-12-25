@@ -19,6 +19,7 @@ struct ProcessMemoryMapInfo
     std::optional<VirtualMap> bss;
     VirtualMap python;
     std::optional<VirtualMap> libpython;
+    std::optional<VirtualMap> python_bss;
 };
 
 std::vector<VirtualMap>

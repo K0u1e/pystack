@@ -124,6 +124,7 @@ class AbstractProcessManager : public std::enable_shared_from_this<AbstractProce
     // Methods
     bool isValidInterpreterState(remote_addr_t addr) const;
     bool isValidDictionaryObject(remote_addr_t addr) const;
+    void selectMainMap(const ProcessMemoryMapInfo& map_info);
 
   private:
     void warnIfOffsetsAreMismatched(remote_addr_t addr) const;

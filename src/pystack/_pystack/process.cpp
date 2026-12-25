@@ -1449,8 +1449,31 @@ ProcessManager::ProcessManager(
 }
 
 void
+AbstractProcessManager::selectMainMap(const ProcessMemoryMapInfo& map_info)
+{
+    if (!map_info.libpython) {
+        return;
+    }
+
+    const std::string& python_path = map_info.python.Path();
+    std::error_code ec;
+    SectionInfo section_info;
+    if (d_unwinder->getAddressforSymbol("_PyRuntime", python_path) != 0
+        || d_unwinder->getAddressforSymbol("interp_head", python_path) != 0
+        || (fs::exists(python_path, ec) && getSectionInfo(python_path, ".PyRuntime", &section_info)))
+    {
+        LOG(INFO) << "Main executable " << python_path
+                  << " contains the Python runtime; preferring it over " << map_info.libpython->Path();
+        d_main_map = map_info.python;
+        d_bss = map_info.python_bss;
+    }
+}
+
+void
 ProcessManager::initializeVersion(pid_t pid, const ProcessMemoryMapInfo& map_info)
 {
+    selectMainMap(map_info);
+
     // Try to get version from debug offsets first
     setPythonVersionFromDebugOffsets();
     auto python_version = findPythonVersion();
@@ -1547,6 +1570,8 @@ CoreFileProcessManager::initializeVersion(
         const std::string& core_file,
         const ProcessMemoryMapInfo& map_info)
 {
+    selectMainMap(map_info);
+
     // Try to get version from debug offsets first
     setPythonVersionFromDebugOffsets();
     auto python_version = findPythonVersion();
